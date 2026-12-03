@@ -184,6 +184,7 @@
                 floor: 0.003, voiced: false, quiet: 0, recent: [], locked: false, hz: 0,
                 lo: 0, hi: 0, has: false, qLane: 1, shown: 0 };
   const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const dbg = { step: "not started", err: "", ctx: null, stream: null };   // temporary: for the ?micdebug read-out only
 
   // VoiceRange: the lowest and highest notes heard, widening at a limited rate.
   function observe(hz, dt) {
@@ -281,15 +282,19 @@
     const devices = navigator.mediaDevices, Ctx = window.AudioContext || window.webkitAudioContext;
     if (!devices || !devices.getUserMedia || !Ctx) return false;
     const ctx = new Ctx();                                             // made inside the click, so it is allowed to run
+    dbg.ctx = ctx; dbg.err = ""; dbg.step = "1 asking for the microphone (audio is " + ctx.state + ")";
     let stream;
     try {
       // Phone-call clean-up filters treat a steady hum as noise and remove it, so they are all off.
       stream = await devices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    } catch (_) {
+    } catch (e) {
+      dbg.err = String(e && e.name); dbg.step = "microphone refused or failed";
       ctx.close().catch(() => {});
       return false;
     }
+    dbg.stream = stream; dbg.step = "2 allowed (audio is " + ctx.state + ")";
     if (ctx.state === "suspended") { try { await ctx.resume(); } catch (_) {} }
+    dbg.step = "3 after resume (audio is " + ctx.state + ")";
     mic.stream = stream; mic.ctx = ctx;
     mic.an = ctx.createAnalyser();
     mic.an.fftSize = ctx.sampleRate > 60000 ? 4096 : 2048;             // about 43 ms, the game's own window
@@ -300,9 +305,11 @@
     mic.diff = new Float32Array((mic.an.fftSize >> 2) + 2);
     mic.voiced = false; mic.locked = false; mic.recent.length = 0; mic.floor = 0.003; mic.qLane = s.lane;
     mic.on = true; inp.ptr = false;
+    dbg.step = "4 listening";
     return true;
   }
   function micOff() {
+    if (mic.on) dbg.step = "microphone switched off by the page (pause)";
     if (mic.stream) mic.stream.getTracks().forEach((t) => t.stop());
     if (mic.ctx) mic.ctx.close().catch(() => {});
     mic.stream = mic.ctx = mic.an = null;
@@ -468,6 +475,34 @@
   if ("IntersectionObserver" in window)
     new IntersectionObserver((entries) => { if (!entries[0].isIntersecting) pause(); }, { threshold: 0.15 }).observe(stage);
   document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+
+  // ── temporary microphone read-out: add ?micdebug to the address. It only reads; it changes nothing. ──
+  if (/[?&]micdebug\b/.test(location.search)) {
+    const box = document.createElement("pre");
+    box.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;margin:0;padding:10px 12px;font:14px/1.4 ui-monospace,Menlo,monospace;background:rgba(0,0,0,.85);color:#9f9;border-radius:8px;white-space:pre-wrap;pointer-events:none";
+    document.body.appendChild(box);
+    let buf = null, peak = 0;
+    setInterval(() => {
+      const c = dbg.ctx, t = dbg.stream && dbg.stream.getAudioTracks()[0];
+      let level = "-";
+      if (mic.an) {
+        if (!buf || buf.length !== mic.an.fftSize) buf = new Float32Array(mic.an.fftSize);
+        mic.an.getFloatTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        const rms = Math.sqrt(sum / buf.length);
+        peak = Math.max(peak * 0.9, rms);
+        level = rms.toFixed(5) + " (recent peak " + peak.toFixed(5) + ")";
+      }
+      box.textContent =
+        "step:   " + dbg.step + (dbg.err ? "   error: " + dbg.err : "") +
+        "\naudio:  " + (c ? c.state + ", " + c.sampleRate + " Hz" : "none") +
+        "\ntrack:  " + (t ? t.readyState + (t.muted ? ", MUTED" : ", not muted") + (t.enabled ? "" : ", DISABLED") : "none") +
+        "\nlevel:  " + level + "   floor " + mic.floor.toFixed(5) +
+        "\nvoiced: " + mic.voiced + "   locked: " + mic.locked + "   hz: " + Math.round(mic.hz) +
+        "\ngame:   " + (playing ? "playing" : warming ? "warm-up" : counting ? "countdown" : "stopped") + "   busy: " + busy;
+    }, 200);
+  }
 
   // ── first frame: she is sitting on her first perch with a full song ──
   s.last = addPerch(0, 1);
