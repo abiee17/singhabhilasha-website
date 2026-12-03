@@ -16,6 +16,20 @@
 .hb-perch img{display:block;width:100%;height:auto;max-width:none}
 .hb-drop{position:absolute;width:calc(var(--m)*.62);height:calc(var(--m)*.62);border-radius:50%;translate:-50% 50%;background:radial-gradient(circle at 35% 30%,#fff8d6,#ffc93c 55%,#e69a12);box-shadow:0 0 8px rgba(255,214,90,.9)}
 .hb-drop.got{opacity:0;scale:1.8;transition:opacity .25s,scale .25s}
+.hb-fly{position:absolute;width:calc(var(--m)*1.4);translate:-50% 50%;filter:drop-shadow(0 0 1px var(--ink)) drop-shadow(0 0 5px #fff)}
+.hb-fly::before{content:"";position:absolute;inset:-30%;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.9),rgba(255,255,255,0) 68%)}
+.hb-fly img{position:relative;display:block;width:100%;height:auto;max-width:none;transform:scaleX(-1)}
+.hb-track{position:absolute;width:0;translate:-50% 0;border-left:3px dotted rgba(26,20,16,.5)}
+.hb-track.cross{border-left:3px dotted var(--rose)}
+.hb-hole{position:absolute;width:calc(var(--m)*2.8);aspect-ratio:1;translate:-50% 50%;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#120a24 0 36%,#3a1d6e 48%,rgba(166,89,230,.6) 60%,rgba(166,89,230,0) 71%);color:#ecdcff;font:700 calc(var(--m)*1.1)/1 "Space Grotesk",system-ui,sans-serif;transition:scale .45s,opacity .45s}
+.hb-hole::before,.hb-hole::after{content:"";position:absolute;border-radius:50%;animation:hb-spin 3.2s linear infinite}
+.hb-hole::before{inset:9%;border:2px dashed rgba(222,196,255,.95)}
+.hb-hole::after{inset:23%;border:2px dotted rgba(222,196,255,.75);animation-duration:2s;animation-direction:reverse}
+.hb-hole.used{scale:.15;opacity:0}
+@keyframes hb-spin{to{rotate:360deg}}
+.hb-flash{position:absolute;inset:0;pointer-events:none;background:#dcc8ff;opacity:0}
+.hb-flash.go{animation:hb-flash .55s ease-out}
+@keyframes hb-flash{from{opacity:.85}to{opacity:0}}
 .hb-bird{position:absolute;left:26%;width:calc(var(--m)*2.7);translate:-50% 50%;pointer-events:none;will-change:transform,bottom}
 .hb-bird img{display:block;width:100%;height:auto;max-width:none}
 .hb-bird.fly img{animation:hb-flutter .09s linear infinite alternate}
@@ -91,6 +105,9 @@
   .hb-bird.fly img{animation:none}
   .hb-opt{transition:none}
   .hb-go.pop{animation:none}
+  .hb-hole::before,.hb-hole::after{animation:none}
+  .hb-hole{transition:none}
+  .hb-flash.go{animation:none}
 }
 .hb-more{display:inline-block;font:700 12px/1.2 "JetBrains Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--ink);text-decoration:none;border:1.5px solid var(--ink);background:var(--highlight);padding:12px 14px;box-shadow:4px 4px 0 var(--ink)}
 .hb-more:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 var(--ink)}
