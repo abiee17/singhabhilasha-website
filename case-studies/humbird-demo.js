@@ -624,6 +624,7 @@
     warming = false; warmEl.hidden = true;
     playing = false; s.hum = inp.key = inp.ptr = inp.mic = false;
     micOff();
+    mic.has = false; mic.lo = mic.hi = 0;                              // whoever flies next is a new voice: the warm-up fits the lanes afresh
     cancelAnimationFrame(raf);
     stage.classList.remove("on");
     pickTitle.textContent = "Paused. How will you keep flying?";
