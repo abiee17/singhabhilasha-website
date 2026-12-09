@@ -8,11 +8,13 @@
 .hb-sky{inset:0;background-size:auto 100%}
 .hb-mid{bottom:0;height:63%;background-size:auto 100%;opacity:.92}
 .hb-near{bottom:0;height:23%;background-size:auto 100%}
+.hb-thorns{bottom:calc(var(--m)*-.2);height:calc(var(--m)*2.5);background-size:auto 100%}
+.hb-glow{position:absolute;left:0;right:0;bottom:0;height:calc(var(--m)*3.4);pointer-events:none;background:linear-gradient(to top,rgba(200,30,70,.5),rgba(200,30,70,0))}
 .hb-lane{position:absolute;left:0;right:0;height:calc(var(--m)*2.6);pointer-events:none;opacity:.16;transition:opacity .15s}
 .hb-lane.active{opacity:.46}
 .hb-lane-tag{position:absolute;left:8px;font:700 10px/1 "JetBrains Mono",monospace;letter-spacing:.12em;padding:4px 6px;border:1.5px solid var(--ink);color:var(--ink);pointer-events:none;translate:0 50%;}
 .hb-world{position:absolute;left:0;bottom:0;width:0;height:100%;pointer-events:none;will-change:transform}
-.hb-perch{position:absolute;width:calc(var(--m)*2.6);translate:-50% 0;pointer-events:none}
+.hb-perch{position:absolute;width:calc(var(--m)*3.1);translate:-50% 0;pointer-events:none}
 .hb-perch img{display:block;width:100%;height:auto;max-width:none}
 .hb-drop{position:absolute;width:calc(var(--m)*.62);height:calc(var(--m)*.62);border-radius:50%;translate:-50% 50%;background:radial-gradient(circle at 35% 30%,#fff8d6,#ffc93c 55%,#e69a12);box-shadow:0 0 8px rgba(255,214,90,.9)}
 .hb-drop.got{opacity:0;scale:1.8;transition:opacity .25s,scale .25s}

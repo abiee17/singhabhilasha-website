@@ -8,8 +8,9 @@
 
   // The game's own numbers (HumBirdTuning), in metres and seconds.
   const T = { lane: 2.6, floor: 2.0, cruise: 6, glideFloor: 4.2, dip: 1.5, gravity: 24, maxSink: 7.5,
-              climb: 6.5, climbSmooth: 0.15, laneSmooth: 0.05, song: 8, refill: 2.5, launchMin: 0.35,
-              magnet: 1.8, magnetAhead: 2.5, radius: 0.36, tumble: 0.5, safe: 2 };
+              climb: 6.5, climbSmooth: 0.15, laneSmooth: 0.05, song: 8, refill: 2.5, launchMin: 0.25, rest: 0.3,
+              magnet: 2.3, magnetAhead: 3.2, catchAhead: 0.6, catchBehind: 0.9, catchLane: 0.45,
+              radius: 0.36, tumble: 0.5, safe: 2 };
   // "Further on" (the game's HumBirdTuning again). A visitor flies for a minute, not ten, so every distance
   // here is the game's Challenge setting: 40% of the everyday one. Speed stops at +50%, not +70%, because
   // this stage shows less sky ahead of her than a phone held sideways does.
@@ -31,7 +32,17 @@
   const songEl = $("hb-song"), songFill = $("hb-song-fill"), msgEl = $("hb-msg"), distEl = $("hb-dist");
   const cover = $("hb-cover"), demo = $("hb-demo"), goEl = $("hb-go"), pickTitle = $("hb-pick-t"), pickNote = $("hb-pick-n");
   const warmEl = $("hb-warm"), warmText = $("hb-warm-t"), warmFill = $("hb-warm-fill"), warmHz = $("hb-warm-hz");
-  const layers = [[$("hb-sky"), 0.02], [$("hb-mid"), 0.25], [$("hb-near"), 0.6]];
+  // The meadow flowers are scenery: behind the lanes and the perches, so they never hide a perch.
+  // The thorns are the danger along the bottom: in front of the world, so posts rise from behind them.
+  $("hb-lanes").before($("hb-near"));
+  const thorns = document.createElement("div");
+  thorns.className = "hb-layer hb-thorns";
+  thorns.style.backgroundImage = `url(${A}demo-thorns.webp)`;
+  const glow = document.createElement("div");                         // red light rising off them, as in the game
+  glow.className = "hb-glow";
+  stage.insertBefore(glow, birdEl);
+  stage.insertBefore(thorns, birdEl);
+  const layers = [[$("hb-sky"), 0.02], [$("hb-mid"), 0.25], [$("hb-near"), 0.6], [thorns, 1]];
 
   // Lane bands and tags.
   const laneEls = LANES.map(([name, color], i) => {
@@ -270,6 +281,7 @@
   function land(p) {
     s.state = "perched"; s.x = p.x; s.y = laneY(p.lane); s.vx = s.vy = 0; s.rest = 0;
     s.recovering = false; s.last = p; s.drained = s.song < T.song * 0.98; s.warp = null;
+    s.lane = mic.qLane = p.lane;                                       // the next take-off starts in the perch's own lane
   }
   // A fresh flight: the world, the distance and the counts all start again from nothing.
   function resetRun() {
@@ -359,7 +371,7 @@
         const before = s.song;
         s.song = Math.min(T.song, s.song + dt * T.song / T.refill);
         if (s.drained && before < T.song && s.song >= T.song) { s.breaths++; s.drained = false; }
-      } else if (s.rest > 0.5 && s.song >= T.song * T.launchMin) {
+      } else if (s.rest > T.rest && s.song >= T.song * T.launchMin) {
         s.state = "flying"; s.vx = glide; s.vy = 0;
       }
     } else if (s.state === "flying") {
@@ -376,7 +388,7 @@
           : smoothDamp(s.y, target, s.vy, T.laneSmooth, Infinity, dt);
         s.x += s.vx * dt;
         for (const p of perches)
-          if (p !== s.last && Math.abs(p.x - s.x) < 0.5 && Math.abs(laneY(p.lane) - s.y) < T.lane * 0.3) { land(p); sfxPlay("breath", 0.9); break; }
+          if (p !== s.last && p.x - s.x < T.catchAhead && s.x - p.x < T.catchBehind && Math.abs(laneY(p.lane) - s.y) < T.lane * T.catchLane) { land(p); sfxPlay("breath", 0.9); break; }
       }
     } else {                                                           // gliding
       if (canSing) {
@@ -388,7 +400,7 @@
         s.x += s.vx * dt; s.y += s.vy * dt;
         for (const p of perches) {
           const ahead = p.x - s.x;
-          if (p !== s.last && ahead > -0.5 && ahead < T.magnetAhead && Math.abs(laneY(p.lane) - s.y) < T.magnet) { land(p); sfxPlay("breath", 0.9); break; }
+          if (p !== s.last && ahead > -T.catchBehind && ahead < T.magnetAhead && Math.abs(laneY(p.lane) - s.y) < T.magnet) { land(p); sfxPlay("breath", 0.9); break; }
         }
         if (s.state === "gliding" && s.y <= 0.5) {
           land(s.last);
@@ -561,11 +573,17 @@
     else if (hz > mic.hi) mic.hi = Math.min(hz, mic.hi + grow);
   }
   const fitted = () => mic.has && mic.hi - mic.lo >= 80;
-  function pitch01(hz) {                                   // 0-1 across the range, in octaves, 8% trimmed off each end
-    let lo = 140, hi = 495, inset = 0;                     // the HumDial's fixed bands until the range is known
-    if (fitted()) { lo = mic.lo; hi = mic.hi; inset = 0.08; }
-    const a = Math.log2(lo), b = Math.log2(hi), pad = (b - a) * inset;
-    return clamp01((Math.log2(Math.max(hz, 1)) - a - pad) / (b - a - 2 * pad));
+  // Pitch as 0-1 with a lane edge at each quarter, measured in octaves (VoiceRange.Normalize).
+  // LOW and V-HIGH are open-ended: any note below or above still counts. MID and HIGH are the two a
+  // voice has to hold, so each gets 30% of the range heard (they used to get 21%), is never narrower
+  // than 3 semitones, and never so wide that LOW and V-HIGH fall outside the range that was heard.
+  const MID_SHARE = 0.30, MID_MIN = 0.25, MID_MOST = 0.36;
+  function pitch01(hz) {
+    let lo = 140, hi = 495;                                // the HumDial's fixed bands until the range is known
+    if (fitted()) { lo = mic.lo; hi = mic.hi; }
+    const a = Math.log2(lo), b = Math.log2(hi), span = b - a;
+    const mid = Math.min(Math.max(span * MID_SHARE, MID_MIN), span * MID_MOST);
+    return clamp01(0.5 + (Math.log2(Math.max(hz, 1)) - (a + b) / 2) / (4 * mid));
   }
   function quantize(p) {                                   // LaneQuantizer.Step with 4% sticky edges
     for (let guard = 0; guard < 4; guard++) {
@@ -711,7 +729,8 @@
   }
 
   // The warm-up: before she flies, one hum from low to high fits the four lanes to this voice.
-  // Same rule as the game: done once it has heard 80 Hz of range and the player has gone quiet.
+  // Same rule as the game: it may end once it has heard 80 Hz of range and the player has gone quiet.
+  // The bar asks for more than that, a whole octave, because a short slide makes narrow lanes.
   function warmUp() {
     cancelAnimationFrame(raf);
     playing = false; stage.classList.remove("on");
@@ -723,13 +742,15 @@
     raf = requestAnimationFrame(frame);
   }
   function warmStep(dt) {
-    const got = clamp01((mic.has ? mic.hi - mic.lo : 0) / 80), pct = Math.round(got * 100);
+    const got = clamp01((mic.has ? mic.hi - mic.lo : 0) / 80);
+    const wide = clamp01(mic.has ? Math.log2(mic.hi / mic.lo) : 0), pct = Math.round(wide * 100);
     warmQuiet = mic.voiced ? 0 : warmQuiet + dt;
     warmFill.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
     warmHz.textContent = mic.voiced && mic.locked ? `hearing ${Math.round(mic.hz)} Hz · ${pct}%`
       : mic.has ? `${Math.round(mic.lo)}–${Math.round(mic.hi)} Hz so far · ${pct}%` : "listening…";
-    if (got >= 1 && !warmDone) { warmDone = true; warmText.textContent = "She knows your voice. Take a breath."; }
-    if (got >= 1 && warmQuiet >= 0.4) endWarm();
+    if (wide >= 1 && warmDone !== 2) { warmDone = 2; warmText.textContent = "She knows your voice. Go quiet and take a breath."; }
+    else if (got >= 1 && !warmDone) { warmDone = 1; warmText.textContent = "Good. Keep sliding up, as high as you can, then go quiet."; }
+    if (got >= 1 && warmQuiet >= 0.6) endWarm();
   }
   function endWarm() {
     if (!warming) return;
