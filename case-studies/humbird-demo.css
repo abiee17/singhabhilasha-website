@@ -39,6 +39,27 @@
 .hb-song i{display:block;width:clamp(70px,16vw,170px);height:10px;border:1.5px solid var(--ink);background:#fff}
 .hb-song b{display:block;height:100%;width:100%;background:var(--leaf);transform-origin:left}
 .hb-song.low b{background:var(--red)}
+.hb-song.gasp{outline:3px solid var(--red);outline-offset:2px;animation:hb-gasp .17s ease-in-out infinite alternate}
+@keyframes hb-gasp{from{outline-color:var(--red)}to{outline-color:rgba(181,58,42,.25)}}
+.hb-song.gasp b{animation:hb-gasp-bar .17s ease-in-out infinite alternate}
+@keyframes hb-gasp-bar{from{opacity:1}to{opacity:.55}}
+.hb-dim{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(8,5,20,.3) 0,rgba(8,5,20,.3) 28%,rgba(8,5,20,1) 100%)}
+.hb-lane.goal{animation:hb-goal .8s ease-in-out infinite alternate}
+@keyframes hb-goal{from{opacity:.3}to{opacity:.62}}
+.hb-coach{position:absolute;left:50%;bottom:10px;translate:-50% 0;width:max-content;max-width:calc(100% - 20px);display:flex;align-items:center;gap:10px;background:var(--paper);color:var(--ink);border:1.5px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:6px 6px 6px 10px;font:600 15px/1.3 "Space Grotesk",system-ui,sans-serif}
+.hb-coach[hidden]{display:none}
+.hb-coach.praise{background:var(--mint)}
+.hb-coach-step{flex:none;font:700 10px/1 "JetBrains Mono",monospace;letter-spacing:.1em;background:var(--leaf);color:#fff;padding:6px}
+.hb-coach-text{min-width:0}
+.hb-coach .hb-btn{flex:none;padding:8px 10px;font-size:10px;letter-spacing:.08em}
+.hb-chip{margin-top:12px}
+.hb-done-n{font-size:13px;line-height:1.45;margin:0 0 14px}
+html.hb-lock,html.hb-lock body{overflow:hidden}
+.hb-demo.full{position:fixed;inset:0;z-index:9999;margin:0!important;padding:12px;box-sizing:border-box;background:var(--paper);display:flex;flex-direction:column;justify-content:center;overflow:auto}
+.hb-demo.full .hb-stage{flex:none;width:min(100%,calc((100vh - 100px)*16/9));width:min(100%,calc((100dvh - 100px)*16/9));margin:0 auto;box-shadow:none}
+.hb-demo.full .hb-controls{justify-content:center;margin:12px 0 0}
+.hb-demo.full .hb-switch{width:auto}
+.hb-demo.full .hb-help{display:none}
 .hb-count{background:var(--paper);border:1.5px solid var(--ink);padding:6px 8px;display:flex;gap:12px;white-space:nowrap}
 .hb-msg{position:absolute;left:50%;bottom:10px;translate:-50% 0;max-width:calc(100% - 20px);background:var(--ink);color:var(--paper);font:500 13px/1.3 "Space Grotesk",system-ui,sans-serif;padding:7px 12px;text-align:center;pointer-events:none}
 .hb-msg:empty{display:none}
@@ -100,6 +121,11 @@
   .hb-hud{font-size:9px;top:6px;left:6px;right:6px}
   .hb-count{gap:8px}
   .hb-msg{font-size:11px;bottom:6px}
+  .hb-coach{font-size:10px;line-height:1.25;bottom:6px;gap:6px;padding:3px 3px 3px 6px;box-shadow:3px 3px 0 var(--ink)}
+  .hb-coach-step{font-size:8px;padding:4px}
+  .hb-coach .hb-btn{min-height:32px;padding:4px 8px;font-size:9px}
+  .hb-chip{margin-top:8px;min-height:32px;padding:6px 10px;font-size:10px}
+  .hb-done-n{font-size:10px;line-height:1.35;margin:0 0 8px}
 }
 @media (prefers-reduced-motion:reduce){
   .hb-bird.fly img{animation:none}
@@ -108,6 +134,7 @@
   .hb-hole::before,.hb-hole::after{animation:none}
   .hb-hole{transition:none}
   .hb-flash.go{animation:none}
+  .hb-song.gasp,.hb-song.gasp b,.hb-lane.goal{animation:none}
 }
 .hb-more{display:inline-block;font:700 12px/1.2 "JetBrains Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--ink);text-decoration:none;border:1.5px solid var(--ink);background:var(--highlight);padding:12px 14px;box-shadow:4px 4px 0 var(--ink)}
 .hb-more:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 var(--ink)}

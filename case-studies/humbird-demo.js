@@ -4,6 +4,7 @@
   if (!stage) return;
   const A = $("hb-demo").dataset.assets;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
 
   // The game's own numbers (HumBirdTuning), in metres and seconds.
   const T = { lane: 2.6, floor: 2.0, cruise: 6, glideFloor: 4.2, dip: 1.5, gravity: 24, maxSink: 7.5,
@@ -18,7 +19,8 @@
               holeFrom: 350, holeChance: 0.45, holeGapLegs: 2, holeLuck: 0.6, holeAhead: 3, holeBack: 2,
               holeSwallow: 0.5, holeReach: 1.15 };
   const CEILING = T.floor + 4 * T.lane;
-  const speedScale = (x) => 1 + Math.min(F.rampMax, F.rampPer100 * Math.max(0, x) / (100 * F.near));
+  // Flight school is flown at the starting pace from end to end.
+  const speedScale = (x) => school.on ? 1 : 1 + Math.min(F.rampMax, F.rampPer100 * Math.max(0, x) / (100 * F.near));
   const late01 = (x) => Math.max(0, Math.min(1, (x - F.lateFrom * F.near) / ((F.lateFull - F.lateFrom) * F.near)));
   const WORLD_H = T.floor + 4 * T.lane + 0.7;          // metres of sky the stage shows
   const LANES = [["LOW", "--l-low"], ["MID", "--l-mid"], ["HIGH", "--l-high"], ["V-HIGH", "--l-vhigh"]];
@@ -72,6 +74,13 @@
   const s = { state: "perched", x: 0, y: laneY(1), vx: 0, vy: 0, song: T.song, lane: 1, hum: false,
               recovering: false, last: null, rest: 1, nectar: 0, breaths: 0, drained: false, note: "", noteUntil: 0,
               safe: 0, t: 0, speedStep: 0, warp: null };
+  // Flight school: a guided first flight on a fixed course. One idea per leg, learnt by doing it,
+  // and a fall only ever puts her back on the last perch. `pick` is the switch on the start card.
+  const school = { on: false, pick: true, lesson: "", stage: 0, bumped: false, restDone: false, doneAt: 0 };
+  const LESSONS = ["hum", "rest", "climb", "dive", "dodge", "catch"];
+  // The course, leg by leg: straight, up a lane, down a lane, past one dragonfly, and a long one for the catch.
+  const SCHOOL_LEGS = [{ d: 0, len: 17 }, { d: 1, len: 18 }, { d: -1, len: 18 }, { d: 0, len: 21, fly: true }, { d: 0, len: 25 }];
+  let serial = 0;                                                      // every perch of a flight gets a number, in order
   // Dragonflies and black holes ride a second copy of the world, in front of the foreground flowers,
   // so nothing that can touch her is ever hidden behind the scenery.
   const front = document.createElement("div");
@@ -80,6 +89,60 @@
   const flash = document.createElement("div");
   flash.className = "hb-flash";
   stage.insertBefore(flash, stage.querySelector(".hb-hud"));
+  // Out of breath: a dark frame over the world and under the HUD, clear in the middle so the perch stays in sight.
+  const dim = document.createElement("div");
+  dim.className = "hb-dim";
+  stage.insertBefore(dim, stage.querySelector(".hb-hud"));
+
+  // The coach: one line at the bottom of the stage (over the ground, never over a lane), and the card at the end.
+  const coach = document.createElement("div");
+  coach.className = "hb-coach";
+  coach.hidden = true;
+  coach.innerHTML = '<span class="hb-coach-step"></span><span class="hb-coach-text" aria-live="polite"></span><button class="hb-btn" type="button" aria-label="Skip flight school">Skip</button>';
+  const coachStep = coach.children[0], coachText = coach.children[1], coachSkip = coach.children[2];
+  const card = document.createElement("div");
+  card.className = "hb-cover";
+  card.hidden = true;
+  card.innerHTML = '<div class="hb-pick" role="dialog" tabindex="-1" aria-label="Flight school complete">' +
+    '<p class="hb-pick-t">You did it! Flight school complete.</p>' +
+    '<p class="hb-done-n">Hum to fly · go quiet on a perch to breathe · hum higher or lower to pick the lane · the nectar line is the safe way · a drop is never the end.</p>' +
+    '<div class="hb-pick-row"><button class="hb-opt" type="button" data-school="go"><b>Start flying</b><span>The real flight, from 0 m</span></button>' +
+    '<button class="hb-opt" type="button" data-school="again"><b>School again</b><span>Fly the lessons once more</span></button></div></div>';
+  stage.append(coach, card);
+  const schoolBtn = document.createElement("button");
+  schoolBtn.type = "button";
+  schoolBtn.className = "hb-btn hb-chip";
+  cover.querySelector(".hb-pick-row").after(schoolBtn);
+  function paintSchool() {
+    schoolBtn.textContent = "Flight school first: " + (school.pick ? "on" : "off");
+    schoolBtn.setAttribute("aria-pressed", String(school.pick));
+  }
+  paintSchool();
+  schoolBtn.addEventListener("click", () => { school.pick = !school.pick; paintSchool(); });
+
+  // ── sound: two recorded cues. Only sounds that cannot be taken for a hum are played, because the
+  //    microphone can hear the speaker: a breath is noise, and the finish tune plays while nobody flies. ──
+  const sfx = { ctx: null, buf: {}, on: true };
+  function sfxOpen() {                                                 // called inside a click, so the browser lets it play
+    if (sfx.ctx || !Ctx) return;
+    try {
+      const ctx = sfx.ctx = new Ctx();
+      for (const name of ["breath", "best"])
+        fetch(A + "sfx-" + name + ".mp3").then((r) => r.arrayBuffer())
+          .then((data) => ctx.decodeAudioData(data, (b) => { sfx.buf[name] = b; }, () => {})).catch(() => {});
+    } catch (_) { sfx.ctx = null; }
+  }
+  function sfxPlay(name, volume) {
+    const ctx = sfx.ctx, b = sfx.buf[name];
+    if (!sfx.on || !ctx || !b) return;
+    try {
+      if (ctx.state !== "running") ctx.resume().catch(() => {});
+      const src = ctx.createBufferSource(), g = ctx.createGain();
+      src.buffer = b; g.gain.value = volume;
+      src.connect(g); g.connect(ctx.destination);
+      src.start();
+    } catch (_) {}
+  }
 
   function addPerch(x, lane) {
     const el = document.createElement("div");
@@ -91,19 +154,20 @@
     img.alt = "";
     el.append(img);
     world.append(el);
-    const p = { x, lane, el };
+    const p = { x, lane, el, n: serial++ };
     perches.push(p);
     return p;
   }
   function extend(upTo = s.x + 60) {
     while (perches[perches.length - 1].x < upTo) {
       const prev = perches[perches.length - 1];
-      let lane = prev.lane + (Math.random() < 0.5 ? -1 : 1);
+      const leg = school.on ? SCHOOL_LEGS[prev.n] : null;             // flight school's legs are laid by hand
+      let lane = prev.lane + (leg ? leg.d : Math.random() < 0.5 ? -1 : 1);
       if (lane < 0) lane = 1;
       if (lane > 3) lane = 2;
       // A leg is a length of breath, not of ground: as she speeds up the perches move apart to match.
       const k = speedScale(prev.x);
-      const next = addPerch(prev.x + (17 + Math.random() * 6) * k, lane);
+      const next = addPerch(prev.x + (leg ? leg.len : (17 + Math.random() * 6) * k), lane);
       const turn = prev.x + (next.x - prev.x) * 0.45;
       // Nectar traces the route: stay in the old lane, then step to the new one.
       for (let x = prev.x + 3; x < next.x - 2; x += 2.2 * k) {
@@ -116,6 +180,11 @@
         drops.push({ x, y, el, got: false });
       }
       legsSinceHole++;
+      if (school.on) {                                                 // one dragonfly, sweeping above the line and never onto it
+        const near = T.radius + F.darterHalfH + F.darterGap;
+        if (leg && leg.fly) addDarter(prev.x + leg.len * 0.55, prev.lane, near, near + 2 * F.darterTravel, F.darterPeriod, 0, false);
+        continue;
+      }
       addDarters(prev, next, turn);
       addHole(prev, next);
     }
@@ -202,8 +271,27 @@
     s.state = "perched"; s.x = p.x; s.y = laneY(p.lane); s.vx = s.vy = 0; s.rest = 0;
     s.recovering = false; s.last = p; s.drained = s.song < T.song * 0.98; s.warp = null;
   }
+  // A fresh flight: the world, the distance and the counts all start again from nothing.
+  function resetRun() {
+    for (const list of [perches, drops, darters, holes])
+      for (const o of list) { o.el.remove(); if (o.track) o.track.remove(); }
+    perches = []; drops = []; darters = []; holes = [];
+    clock = 0; legsSinceHole = 0; serial = 0;
+    seen.darter = seen.cross = seen.hole = false;
+    Object.assign(s, { state: "perched", x: 0, y: laneY(1), vx: 0, vy: 0, song: T.song, lane: 1, hum: false, recovering: false,
+                       rest: 1, nectar: 0, breaths: 0, drained: false, note: "", noteUntil: 0, safe: 0, t: 0, speedStep: 0, warp: null });
+    Object.assign(school, { lesson: "", stage: 0, bumped: false, restDone: false, doneAt: 0 });
+    s.last = addPerch(0, 1);
+    extend();
+    mic.qLane = 1;
+    gasp = 0; gaspPhase = 0;
+    dim.style.opacity = 0;
+    songEl.classList.remove("gasp");
+    draw();
+  }
   function bump(d) {
     d.hit = true;
+    school.bumped = true;
     s.state = "tumbling"; s.t = 0; s.safe = T.safe;
     say(d.cross ? "Bumped! That one crosses the line. A tumble, nothing lost: hum to catch her."
                 : "Bumped! A tumble, nothing lost: hum to catch her.", 2.6);
@@ -248,7 +336,7 @@
     }
     const k = Math.min(1, s.t / 0.5), e = k * k * (3 - 2 * k);              // thrown out: she settles on the perch
     s.x = w.x0 + (w.to.x - w.x0) * e; s.y = w.y0 + (laneY(w.to.lane) - w.y0) * e;
-    if (k >= 1) land(w.to);
+    if (k >= 1) { land(w.to); sfxPlay("breath", 0.9); }
   }
   function say(text, seconds) { s.note = text; s.noteUntil = performance.now() + seconds * 1000; }
   const inp = { key: false, ptr: false, mic: false };       // any one of them counts as a hum
@@ -288,7 +376,7 @@
           : smoothDamp(s.y, target, s.vy, T.laneSmooth, Infinity, dt);
         s.x += s.vx * dt;
         for (const p of perches)
-          if (p !== s.last && Math.abs(p.x - s.x) < 0.5 && Math.abs(laneY(p.lane) - s.y) < T.lane * 0.3) { land(p); break; }
+          if (p !== s.last && Math.abs(p.x - s.x) < 0.5 && Math.abs(laneY(p.lane) - s.y) < T.lane * 0.3) { land(p); sfxPlay("breath", 0.9); break; }
       }
     } else {                                                           // gliding
       if (canSing) {
@@ -300,10 +388,11 @@
         s.x += s.vx * dt; s.y += s.vy * dt;
         for (const p of perches) {
           const ahead = p.x - s.x;
-          if (p !== s.last && ahead > -0.5 && ahead < T.magnetAhead && Math.abs(laneY(p.lane) - s.y) < T.magnet) { land(p); break; }
+          if (p !== s.last && ahead > -0.5 && ahead < T.magnetAhead && Math.abs(laneY(p.lane) - s.y) < T.magnet) { land(p); sfxPlay("breath", 0.9); break; }
         }
         if (s.state === "gliding" && s.y <= 0.5) {
           land(s.last);
+          sfxPlay("breath", 0.9);
           say("She drifts back to her last perch. Nothing is lost.", 2.6);
         }
       }
@@ -321,11 +410,82 @@
     }
     const stepNow = Math.floor((k - 1) * 10 + 0.001);
     if (stepNow > s.speedStep && performance.now() >= s.noteUntil) { s.speedStep = stepNow; say("Faster!", 1.3); }   // waits its turn
+    if (school.on) schoolTick(dt);
     extend();
+  }
+
+  // ── flight school: which lesson she is on is simply how far along the course she has landed ──
+  function lessonNow() {
+    const n = s.last.n;
+    if (n === 0) return "hum";
+    if (n === 1) return school.restDone ? "climb" : "rest";
+    return n === 2 ? "dive" : n === 3 ? "dodge" : n === 4 ? "catch" : "done";
+  }
+  // Praise is short, so it never hides the next step for long. Landing the first flight has none of its
+  // own: the rest line that follows it opens with "You flew!", because the rest is over in a second or two.
+  const PRAISE = { rest: "Full again. Quiet is how she breathes.", climb: "Up you went!", dive: "And down again. You pick the lane." };
+  function schoolTick(dt) {
+    // The rest is learnt once her song is full again on the second perch (or she has already flown on).
+    if (s.last.n === 1 && (s.state !== "perched" || s.song >= T.song * 0.99)) school.restDone = true;
+    const now = lessonNow();
+    if (now !== school.lesson) {
+      const was = school.lesson;
+      if (was === "dodge") say(school.bumped ? "A bump, and no harm done. On you go." : "Dodged! The nectar line is always safe.", 1.6);
+      else if (was === "catch") say(school.stage >= 3 ? "Caught her, and safely down." : "Made it!", 1.4);
+      else if (PRAISE[was]) say(PRAISE[was], 1.4);
+      Object.assign(school, { lesson: now, stage: 0, bumped: false, doneAt: 0 });
+    }
+    if (now === "catch") {                                             // 1 asked to go quiet, 2 she is dropping, 3 caught
+      const end = perches.find((p) => p.n === 5);
+      if (s.state === "perched") school.stage = 0;                     // back on the perch: it starts over
+      else if (school.stage === 0 && s.state === "flying" && end && s.x > s.last.x + (end.x - s.last.x) * 0.3) school.stage = 1;
+      else if (school.stage === 1 && s.state === "gliding") school.stage = 2;
+      else if (school.stage === 2 && s.state === "flying") school.stage = 3;
+    }
+    if (now === "done" && s.state === "perched" && (school.doneAt += dt) > 0.9) finishSchool();
+  }
+  function coachLine() {
+    const m = mic.on;
+    if (s.state === "perched" && school.lesson !== "rest" && s.song < T.song * T.launchMin)
+      return "Breathing in… let the Song Meter fill first.";
+    switch (school.lesson) {
+      case "hum": return s.state === "perched"
+        ? (m ? "Hum, and she lifts off. Keep humming to the next perch." : "Hold the scene (or Space) and she lifts off. Keep holding to the next perch.")
+        : (m ? "Keep humming. Her song runs down as she flies." : "Keep holding. Her song runs down as she flies.");
+      case "rest": return m ? "You flew! Now go quiet. She breathes her song back in." : "You flew! Now let go. She breathes her song back in.";
+      case "climb": return m ? "The next perch is higher. Hum a little higher and she climbs." : "The next perch is higher. Move up (or press ↑) while you hold.";
+      case "dive": return m ? "This one is lower. Hum a little lower and she comes down." : "This one is lower. Move down (or press ↓) while you hold.";
+      case "dodge": return "A dragonfly! Follow the nectar line and it cannot touch you.";
+      case "catch":
+        if (school.stage === 1) return m ? "Now go quiet for a moment and watch her drop." : "Now let go for a moment and watch her drop.";
+        if (school.stage === 2) return m ? "Hum again to catch her!" : "Hold again to catch her!";
+        if (school.stage === 3) return "Caught her! Fly on to the perch.";
+        return "Last one. Take off, then wait for the next step.";
+      default: return "That is everything. Well flown!";
+    }
+  }
+  function goalLane() {                                                // the lane of the perch she is flying to
+    const next = perches.find((p) => p.n === s.last.n + 1);
+    return next ? next.lane : -1;
+  }
+
+  // Out of breath in the air: the screen darkens from the edges and throbs, slowly at a quarter of a meter
+  // and quicker as it empties. Under three beats a second, so it is a pulse and never a strobe.
+  let gasp = 0, gaspPhase = 0;
+  function gaspStep(dt) {
+    const fill = s.song / T.song, air = s.state === "flying" || s.state === "gliding";
+    const on = playing && air && fill < 0.25, empty = Math.max(0, Math.min(1, 1 - fill / 0.25));
+    gasp += Math.max(-2.2 * dt, Math.min(3 * dt, (on ? 0.45 + 0.55 * empty : 0) - gasp));
+    songEl.classList.toggle("gasp", on);
+    if (gasp < 0.004) { gaspPhase = 0; dim.style.opacity = 0; return; }
+    gaspPhase += dt * (1.3 + 1.1 * empty) * 2 * Math.PI;
+    let beat = reduce ? 0.5 : 0.5 - 0.5 * Math.cos(gaspPhase);
+    beat *= beat;
+    dim.style.opacity = (gasp * (0.42 + 0.38 * beat)).toFixed(3);
   }
   // The first time each new thing comes into view, one line says what it is.
   function hints() {
-    if (performance.now() < s.noteUntil) return;                       // never talks over another line
+    if (school.on || performance.now() < s.noteUntil) return;          // never talks over another line, or over the coach
     const ahead = (o) => o.x > s.x && o.x - s.x < 15;
     if (!seen.hole && holes.some((h) => !h.used && ahead(h))) {
       seen.hole = true; say("A black hole! A lucky leap ahead, or a throw back? Your bet.", 3.6);
@@ -336,7 +496,7 @@
     }
   }
 
-  let lastState = "", lastMsg = null;
+  let lastState = "", lastMsg = null, lastCoach = null;
   function draw() {
     const cam = s.x - (stage.clientWidth * 0.26) / ppm;
     front.style.transform = world.style.transform = `translateX(${(-cam * ppm).toFixed(1)}px)`;
@@ -362,8 +522,21 @@
     songEl.classList.toggle("low", s.song < T.song * 0.25);
     $("hb-nectar").textContent = s.nectar;
     $("hb-breaths").textContent = s.breaths;
+    // In flight school the coach's line speaks, and praise or a bump takes its place for a moment.
+    const coaching = school.on && playing;
+    if (coach.hidden === coaching) coach.hidden = !coaching;
+    if (coaching) {
+      const praise = performance.now() < s.noteUntil, line = praise ? s.note : coachLine();
+      if (line !== lastCoach) { coachText.textContent = line; lastCoach = line; }
+      coach.classList.toggle("praise", praise);
+      const at = LESSONS.indexOf(school.lesson);
+      coachStep.textContent = (at < 0 ? LESSONS.length : at + 1) + "/" + LESSONS.length;
+    }
+    const goal = coaching && (school.lesson === "climb" || school.lesson === "dive") ? goalLane() : -1;
+    laneEls.forEach((el, i) => el.classList.toggle("goal", i === goal));
     let msg = "";
-    if (performance.now() < s.noteUntil) msg = s.note;
+    if (coaching) msg = "";
+    else if (performance.now() < s.noteUntil) msg = s.note;
     else if (!playing) msg = "";
     else if (s.state === "perched") msg = s.hum && s.song < T.song * T.launchMin ? (mic.on ? "Go quiet to breathe in first." : "Let go to breathe in first.") : s.song < T.song ? (s.hum ? (mic.on ? "Go quiet and she breathes her song back in." : "") : "Breathing in…") : (mic.on ? "Hum and she lifts off." : "Hold to hum and she lifts off.");
     else if (s.state === "tumbling" || s.state === "warping") msg = "";
@@ -520,7 +693,7 @@
     prev = now;
     if (mic.on) micFrame(dt);
     if (warming) warmStep(dt);
-    else { s.hum = inp.key || inp.ptr || inp.mic; step(dt); }
+    else { s.hum = inp.key || inp.ptr || inp.mic; step(dt); gaspStep(dt); }
     draw();
     if (playing || warming) raf = requestAnimationFrame(frame);
   }
@@ -585,6 +758,8 @@
   // One entry point for the overlay's two options and the switch under the stage.
   async function choose(next) {
     if (busy || counting) return;
+    sfxOpen();
+    const fromCover = !playing && !warming;                            // a new start, not a switch in mid-flight
     if (warming) {
       if (next === "mic") return;
       warming = false; warmEl.hidden = true; cancelAnimationFrame(raf);
@@ -605,21 +780,95 @@
     mode = next;
     pickNote.textContent = PRIVACY;
     sync();
+    if (fromCover) {                                                   // every start is a fresh flight, school first if it is switched on
+      card.hidden = true;
+      school.on = school.pick;
+      resetRun();
+    }
     if (mode === "mic" && !fitted()) { warmUp(); return; }             // no range for this voice yet: test it first
     if (!playing) { countdown(); return; }
     say(mode === "touch" ? "Microphone off. Hold the scene to hum." : "Microphone on. Hum and she flies.", 4);
     stage.focus({ preventScroll: true });
   }
-  // A new player: forget the voice range and the counters, and run the warm-up again.
+  // A new player: forget the voice range, start the flight again from 0 m, and run the warm-up again.
   refitBtn.addEventListener("click", () => {
     if (busy || counting) return;
     mic.has = false; mic.lo = mic.hi = 0;
-    s.nectar = 0; s.breaths = 0;
-    if (mic.on && (playing || warming)) warmUp();
+    const flying = mic.on && (playing || warming);
+    card.hidden = true;
+    resetRun();
+    if (flying) warmUp();
     else { pickNote.textContent = "Voice range cleared. The next microphone flight starts with a warm-up."; draw(); }
   });
+
+  // Flight school's ending, and the ways out of it.
+  function finishSchool() {
+    cancelAnimationFrame(raf);
+    playing = false; stage.classList.remove("on");
+    s.hum = inp.key = inp.ptr = inp.mic = false;
+    school.pick = false; paintSchool();                                // learnt: the next start goes straight to the real flight
+    sfxPlay("best", 0.9);
+    card.hidden = false;
+    draw();
+    card.firstChild.focus({ preventScroll: true });                    // the card, not a button: a held Space must not press one
+  }
+  function leaveSchool(again) {                                        // from the card, or the Skip button in mid-lesson
+    if (busy || counting) return;
+    cancelAnimationFrame(raf);
+    playing = false; stage.classList.remove("on");
+    card.hidden = true;
+    school.on = again;
+    if (!again) { school.pick = false; paintSchool(); }
+    resetRun();
+    countdown();
+  }
+  card.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-school]");
+    if (b) leaveSchool(b.dataset.school === "again");
+  });
+  coachSkip.addEventListener("click", () => { if (playing && school.on) leaveSchool(false); });
+
+  // Sound and full screen, under the stage.
+  const soundBtn = document.createElement("button"), fullBtn = document.createElement("button");
+  soundBtn.type = fullBtn.type = "button";
+  soundBtn.className = fullBtn.className = "hb-btn";
+  readEl.before(soundBtn, fullBtn);
+  function paintSound() { soundBtn.textContent = "Sound: " + (sfx.on ? "on" : "off"); soundBtn.setAttribute("aria-pressed", String(sfx.on)); }
+  paintSound();
+  soundBtn.addEventListener("click", () => { sfx.on = !sfx.on; if (sfx.on) sfxOpen(); paintSound(); });
+  // Full screen: the demo always fills the browser window, and where the browser allows it, the whole screen too.
+  let nativeFull = false;
+  const fullEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+  function setFull(on) {
+    demo.classList.toggle("full", on);
+    document.documentElement.classList.toggle("hb-lock", on);
+    fullBtn.textContent = on ? "Exit full screen" : "Full screen";
+    fullBtn.setAttribute("aria-pressed", String(on));
+    try {
+      if (on) {
+        const ask = demo.requestFullscreen || demo.webkitRequestFullscreen;
+        const done = ask && ask.call(demo);
+        if (done && done.catch) done.catch(() => {});
+      } else if (fullEl()) {
+        const leave = document.exitFullscreen || document.webkitExitFullscreen;
+        const done = leave && leave.call(document);
+        if (done && done.catch) done.catch(() => {});
+      }
+    } catch (_) {}
+    fit();
+  }
+  setFull(false);
+  fullBtn.addEventListener("click", () => setFull(!demo.classList.contains("full")));
+  for (const type of ["fullscreenchange", "webkitfullscreenchange"])
+    document.addEventListener(type, () => {
+      if (fullEl() === demo) nativeFull = true;
+      else if (nativeFull) { nativeFull = false; setFull(false); }     // left with Esc or the system gesture
+    });
+  // Stopping is a full stop: the microphone closes, the voice range is forgotten, and the flight, its
+  // distance and its counts start again, so whoever plays next begins from nothing.
   function pause() {
-    if (!playing && !counting && !warming) return;
+    if (!playing && !counting && !warming && card.hidden) return;
+    card.hidden = true;
     clearTimeout(countTimer); counting = false; goEl.hidden = true;
     warming = false; warmEl.hidden = true;
     playing = false; s.hum = inp.key = inp.ptr = inp.mic = false;
@@ -627,8 +876,9 @@
     mic.has = false; mic.lo = mic.hi = 0;                              // whoever flies next is a new voice: the warm-up fits the lanes afresh
     cancelAnimationFrame(raf);
     stage.classList.remove("on");
-    pickTitle.textContent = "Paused. How will you keep flying?";
+    pickTitle.textContent = "Ready for a new flight. How will you fly?";
     cover.hidden = false;
+    resetRun();
     sync(); draw();
   }
   demo.addEventListener("click", (e) => {
@@ -644,6 +894,7 @@
   }
   stage.addEventListener("pointerdown", (e) => {
     if (!playing || mic.on) return;                                    // with a working mic, touch is not a stand-in
+    if (e.target.closest("button")) return;                            // a button on the stage is a button, not a hum
     e.preventDefault();
     try { stage.setPointerCapture(e.pointerId); } catch (_) {}
     laneFromPointer(e); inp.ptr = true;
