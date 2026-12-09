@@ -8,7 +8,7 @@
 
   // The game's own numbers (HumBirdTuning), in metres and seconds.
   const T = { lane: 2.6, floor: 2.0, cruise: 6, glideFloor: 4.2, dip: 1.5, gravity: 24, maxSink: 7.5,
-              climb: 6.5, climbSmooth: 0.15, laneSmooth: 0.05, song: 8, refill: 2.5, launchMin: 0.25, rest: 0.3,
+              climb: 6.5, climbSmooth: 0.15, laneSmooth: 0.05, song: 8, refill: 2.5, launchMin: 0.35, rest: 0.5,
               magnet: 2.3, magnetAhead: 3.2, catchAhead: 0.6, catchBehind: 0.9, catchLane: 0.45,
               radius: 0.36, tumble: 0.5, safe: 2 };
   // "Further on" (the game's HumBirdTuning again). A visitor flies for a minute, not ten, so every distance
