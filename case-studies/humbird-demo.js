@@ -8,7 +8,7 @@
 
   // The game's own numbers (HumBirdTuning), in metres and seconds.
   const T = { lane: 2.6, floor: 2.0, cruise: 6, glideFloor: 4.2, dip: 1.5, gravity: 24, maxSink: 7.5,
-              climb: 6.5, climbSmooth: 0.15, laneSmooth: 0.05, song: 8, refill: 2.5, launchMin: 0.35, rest: 0.5,
+              climb: 6.5, climbSmooth: 0.15, laneSmooth: 0.05, song: 8, refill: 2.5, launchMin: 0.35, rest: 0.5, settle: 1.0,
               magnet: 2.3, magnetAhead: 3.2, catchAhead: 0.6, catchBehind: 0.9, catchLane: 0.45,
               radius: 0.36, tumble: 0.5, safe: 2 };
   // "Further on" (the game's HumBirdTuning again). A visitor flies for a minute, not ten, so every distance
@@ -83,7 +83,7 @@
   let clock = 0, legsSinceHole = 0;
   const seen = { darter: false, cross: false, hole: false };
   const s = { state: "perched", x: 0, y: laneY(1), vx: 0, vy: 0, song: T.song, lane: 1, hum: false,
-              recovering: false, last: null, rest: 1, nectar: 0, breaths: 0, drained: false, note: "", noteUntil: 0,
+              recovering: false, last: null, rest: 1, sat: 9, nectar: 0, breaths: 0, drained: false, note: "", noteUntil: 0,
               safe: 0, t: 0, speedStep: 0, warp: null };
   // Flight school: a guided first flight on a fixed course. One idea per leg, learnt by doing it,
   // and a fall only ever puts her back on the last perch. `pick` is the switch on the start card.
@@ -279,7 +279,7 @@
     }
   }
   function land(p) {
-    s.state = "perched"; s.x = p.x; s.y = laneY(p.lane); s.vx = s.vy = 0; s.rest = 0;
+    s.state = "perched"; s.x = p.x; s.y = laneY(p.lane); s.vx = s.vy = 0; s.rest = 0; s.sat = 0;
     s.recovering = false; s.last = p; s.drained = s.song < T.song * 0.98; s.warp = null;
     s.lane = mic.qLane = p.lane;                                       // the next take-off starts in the perch's own lane
   }
@@ -291,7 +291,7 @@
     clock = 0; legsSinceHole = 0; serial = 0;
     seen.darter = seen.cross = seen.hole = false;
     Object.assign(s, { state: "perched", x: 0, y: laneY(1), vx: 0, vy: 0, song: T.song, lane: 1, hum: false, recovering: false,
-                       rest: 1, nectar: 0, breaths: 0, drained: false, note: "", noteUntil: 0, safe: 0, t: 0, speedStep: 0, warp: null });
+                       rest: 1, sat: 9, nectar: 0, breaths: 0, drained: false, note: "", noteUntil: 0, safe: 0, t: 0, speedStep: 0, warp: null });
     Object.assign(school, { lesson: "", stage: 0, bumped: false, restDone: false, doneAt: 0 });
     s.last = addPerch(0, 1);
     extend();
@@ -350,6 +350,8 @@
     s.x = w.x0 + (w.to.x - w.x0) * e; s.y = w.y0 + (laneY(w.to.lane) - w.y0) * e;
     if (k >= 1) { land(w.to); sfxPlay("breath", 0.9); }
   }
+  // True while the hum she landed with is still trailing off: for up to T.settle seconds it is not held against the player.
+  const trailing = () => s.state === "perched" && s.hum && s.rest < T.rest && s.sat < T.settle;
   function say(text, seconds) { s.note = text; s.noteUntil = performance.now() + seconds * 1000; }
   const inp = { key: false, ptr: false, mic: false };       // any one of them counts as a hum
 
@@ -366,12 +368,16 @@
       s.x += s.vx * dt; s.y = Math.max(0.6, s.y - 1.2 * dt);
       if (s.t >= T.tumble) { s.vy = 0; s.state = "gliding"; }
     } else if (s.state === "perched") {
-      s.rest += dt;
-      if (!s.hum) {
+      // Landing is a pause. Nobody stops humming the instant she lands, so the hum that carried her in
+      // counts as the start of her breath: she stays put and the meter begins to fill (trailing()).
+      // She takes off on the NEXT hum, the one that comes after a quiet moment (T.rest of quiet).
+      s.sat += dt;
+      if (!s.hum) s.rest += dt;
+      if (!s.hum || trailing()) {
         const before = s.song;
         s.song = Math.min(T.song, s.song + dt * T.song / T.refill);
         if (s.drained && before < T.song && s.song >= T.song) { s.breaths++; s.drained = false; }
-      } else if (s.rest > T.rest && s.song >= T.song * T.launchMin) {
+      } else if (s.rest >= T.rest && s.song >= T.song * T.launchMin) {
         s.state = "flying"; s.vx = glide; s.vy = 0;
       }
     } else if (s.state === "flying") {
@@ -458,6 +464,8 @@
   }
   function coachLine() {
     const m = mic.on;
+    if (s.state === "perched" && s.hum && !trailing() && s.rest < T.rest)
+      return m ? "Take a breath, then hum again." : "Let go for a breath, then hold again.";
     if (s.state === "perched" && school.lesson !== "rest" && s.song < T.song * T.launchMin)
       return "Breathing in… let the Song Meter fill first.";
     switch (school.lesson) {
@@ -550,7 +558,7 @@
     if (coaching) msg = "";
     else if (performance.now() < s.noteUntil) msg = s.note;
     else if (!playing) msg = "";
-    else if (s.state === "perched") msg = s.hum && s.song < T.song * T.launchMin ? (mic.on ? "Go quiet to breathe in first." : "Let go to breathe in first.") : s.song < T.song ? (s.hum ? (mic.on ? "Go quiet and she breathes her song back in." : "") : "Breathing in…") : (mic.on ? "Hum and she lifts off." : "Hold to hum and she lifts off.");
+    else if (s.state === "perched") msg = trailing() ? "Landed. Breathing in…" : s.hum && (s.rest < T.rest || s.song < T.song * T.launchMin) ? (mic.on ? "Take a breath, then hum again." : "Let go for a breath, then hold again.") : s.song < T.song ? (s.hum ? (mic.on ? "Go quiet and she breathes her song back in." : "") : "Breathing in…") : (mic.on ? "Hum and she lifts off." : "Hold to hum and she lifts off.");
     else if (s.state === "tumbling" || s.state === "warping") msg = "";
     else if (s.state === "gliding") msg = s.song <= 0 ? "Out of song. Glide to a perch." : "Hum to catch her.";
     else if (s.song < T.song * 0.25) msg = "Song is running low. Find a perch.";
@@ -726,6 +734,7 @@
   function toPerch() {                                                 // back on her last perch with a full song
     s.song = T.song; s.hum = false;
     land(s.last);
+    s.rest = 1;                                                        // a fresh start: she is rested and can take off on the first hum
   }
 
   // The warm-up: before she flies, one hum from low to high fits the four lanes to this voice.
