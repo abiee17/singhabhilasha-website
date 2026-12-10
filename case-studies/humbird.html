@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="case-study.css">
-<link rel="stylesheet" href="humbird-demo.css?v=5">
+<link rel="stylesheet" href="humbird-demo.css?v=6">
 <style>
 /* HumBird page: leaf green and a ruby throat join the palette. The playable stage has its own sheet (humbird-demo.css). */
 :root{--leaf:#2f7a45;--leaf-deep:#1f5a31;--mint:#a6e3b5;--mint-ghost:#eef6ea;--rose:#cf4f66;--l-low:#ff8c33;--l-mid:#4dcca6;--l-high:#4d8cf2;--l-vhigh:#a659e6;}
@@ -167,7 +167,7 @@ section.block.dark .hb-table td.now{color:var(--mint)}
       <div class="hb-bird" id="hb-bird"><img id="hb-bird-img" src="../assets/case-studies/humbird/bird-perch.webp" alt=""></div>
       <div class="hb-hud">
         <div class="hb-song" id="hb-song"><span>Song</span><i><b id="hb-song-fill"></b></i></div>
-        <div class="hb-count"><span>Nectar <span id="hb-nectar">0</span></span><span>Breaths <span id="hb-breaths">0</span></span><span id="hb-dist">0 m</span></div>
+        <div class="hb-count"><span class="hb-wallet"><img src="../assets/case-studies/humbird/hud-icon-home.webp" alt="Distance"><b id="hb-dist">0 m</b></span><span class="hb-wallet"><img src="../assets/case-studies/humbird/hud-icon-nectar.webp" alt="Nectar"><b id="hb-nectar">0</b></span><span class="hb-wallet"><img src="../assets/case-studies/humbird/hud-icon-wind.webp" alt="Breaths"><b id="hb-breaths">0</b></span></div>
       </div>
       <div class="hb-msg" id="hb-msg" aria-live="polite"></div>
       <div class="hb-go" id="hb-go" aria-live="assertive" hidden></div>
@@ -692,6 +692,6 @@ section.block.dark .hb-table td.now{color:var(--mint)}
 })();
 </script>
 
-<script src="humbird-demo.js?v=7"></script>
+<script src="humbird-demo.js?v=8"></script>
 </body>
 </html>

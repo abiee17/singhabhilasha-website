@@ -18,7 +18,7 @@
               darterFrom: 150, darterChance: 0.55, darterPeriod: 2, darterTravel: 1.9, darterGap: 0.35,
               darterHalfW: 0.6, darterHalfH: 0.45, pairFrom: 500, crossFrom: 700, crossChance: 0.35, crossPeriod: 3,
               holeFrom: 350, holeChance: 0.45, holeGapLegs: 2, holeLuck: 0.6, holeAhead: 3, holeBack: 2,
-              holeSwallow: 0.5, holeReach: 1.15 };
+              holeSwallow: 0.5, holeReach: 1.3 };
   const CEILING = T.floor + 4 * T.lane;
   // Flight school is flown at the starting pace from end to end.
   const speedScale = (x) => school.on ? 1 : 1 + Math.min(F.rampMax, F.rampPer100 * Math.max(0, x) / (100 * F.near));
