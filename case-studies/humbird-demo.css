@@ -10,7 +10,7 @@
 .hb-near{bottom:0;height:23%;background-size:auto 100%}
 .hb-thorns{bottom:calc(var(--m)*-.2);height:calc(var(--m)*2.5);background-size:auto 100%}
 .hb-glow{position:absolute;left:0;right:0;bottom:0;height:calc(var(--m)*3.4);pointer-events:none;background:linear-gradient(to top,rgba(200,30,70,.5),rgba(200,30,70,0))}
-.hb-lane{position:absolute;left:0;right:0;height:calc(var(--m)*2.6);pointer-events:none;opacity:.16;transition:opacity .15s}
+.hb-lane{position:absolute;left:0;right:0;height:calc(var(--m)*3.3);pointer-events:none;opacity:.16;transition:opacity .15s}
 .hb-lane.active{opacity:.46}
 .hb-lane-tag{position:absolute;left:8px;font:700 10px/1 "JetBrains Mono",monospace;letter-spacing:.12em;padding:4px 6px;border:1.5px solid var(--ink);color:var(--ink);pointer-events:none;translate:0 50%;}
 .hb-world{position:absolute;left:0;bottom:0;width:0;height:100%;pointer-events:none;will-change:transform}
@@ -89,7 +89,7 @@ html.hb-lock,html.hb-lock body{overflow:hidden}
 .hb-warm[hidden]{display:none}
 .hb-warm-t{font-size:19px;font-weight:700;line-height:1.25;letter-spacing:-.01em;margin:0 0 12px}
 .hb-warm-bar{height:14px;border:1.5px solid var(--ink);background:#fff}
-.hb-warm-bar b{display:block;height:100%;background:linear-gradient(90deg,var(--l-low),var(--l-mid),var(--l-high),var(--l-vhigh));clip-path:inset(0 100% 0 0)}
+.hb-warm-bar b{display:block;height:100%;background:linear-gradient(90deg,var(--l-low),var(--l-mid),var(--l-high));clip-path:inset(0 100% 0 0)}
 .hb-warm-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
 .hb-warm-hz{font:500 12px/1.3 "JetBrains Mono",monospace;letter-spacing:.02em;text-align:left;font-variant-numeric:tabular-nums}
 .hb-switch{display:flex}

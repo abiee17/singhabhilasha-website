@@ -7,7 +7,7 @@
   const Ctx = window.AudioContext || window.webkitAudioContext;
 
   // The game's own numbers (HumBirdTuning), in metres and seconds.
-  const T = { lane: 2.6, floor: 2.0, cruise: 6, glideFloor: 4.2, dip: 1.5, gravity: 24, maxSink: 7.5,
+  const T = { lane: 3.3, floor: 2.0, cruise: 6, glideFloor: 4.2, dip: 1.5, gravity: 24, maxSink: 7.5,
               climb: 6.5, climbSmooth: 0.15, laneSmooth: 0.05, song: 8, refill: 2.5, launchMin: 0.35, rest: 0.5, settle: 1.0,
               magnet: 2.3, magnetAhead: 3.2, catchAhead: 0.6, catchBehind: 0.9, catchLane: 0.45,
               radius: 0.36, tumble: 0.5, safe: 2 };
@@ -19,12 +19,14 @@
               darterHalfW: 0.6, darterHalfH: 0.45, pairFrom: 500, crossFrom: 700, crossChance: 0.35, crossPeriod: 3,
               holeFrom: 350, holeChance: 0.45, holeGapLegs: 2, holeLuck: 0.6, holeAhead: 3, holeBack: 2,
               holeSwallow: 0.5, holeReach: 1.3 };
-  const CEILING = T.floor + 4 * T.lane;
+  // Three lanes (the game dropped its old bottom lane: the hardest to sing, and the one a microphone misses most).
+  const NL = 3;
+  const CEILING = T.floor + NL * T.lane;
   // Flight school is flown at the starting pace from end to end.
   const speedScale = (x) => school.on ? 1 : 1 + Math.min(F.rampMax, F.rampPer100 * Math.max(0, x) / (100 * F.near));
   const late01 = (x) => Math.max(0, Math.min(1, (x - F.lateFrom * F.near) / ((F.lateFull - F.lateFrom) * F.near)));
-  const WORLD_H = T.floor + 4 * T.lane + 0.7;          // metres of sky the stage shows
-  const LANES = [["LOW", "--l-low"], ["MID", "--l-mid"], ["HIGH", "--l-high"], ["V-HIGH", "--l-vhigh"]];
+  const WORLD_H = T.floor + NL * T.lane + 1.2;         // metres of sky the stage shows (13.1, as it was with four lanes of 2.6)
+  const LANES = [["LOW", "--l-low"], ["MID", "--l-mid"], ["HIGH", "--l-high"]];
   const PERCH_ART = ["plat-mushroom", "plat-sunflower", "plat-teacup", "plat-toucan-branch", "plat-clothesline"];
   const laneY = (i) => T.floor + (i + 0.5) * T.lane;
 
@@ -175,7 +177,7 @@
       const leg = school.on ? SCHOOL_LEGS[prev.n] : null;             // flight school's legs are laid by hand
       let lane = prev.lane + (leg ? leg.d : Math.random() < 0.5 ? -1 : 1);
       if (lane < 0) lane = 1;
-      if (lane > 3) lane = 2;
+      if (lane > NL - 1) lane = NL - 2;
       // A leg is a length of breath, not of ground: as she speeds up the perches move apart to match.
       const k = speedScale(prev.x);
       const next = addPerch(prev.x + (leg ? leg.len : (17 + Math.random() * 6) * k), lane);
@@ -241,7 +243,7 @@
     if (!spots.length) return;
     const phase = Math.random() * 2 * Math.PI;
     if (x0 >= F.crossFrom * g && Math.random() < F.crossChance) {
-      const p = spots.filter((q) => q.lane === 1 || q.lane === 2)[0];
+      const p = spots.filter((q) => q.lane > 0 && q.lane < NL - 1)[0];   // only from a lane with one above and one below
       if (p) { addDarter(p.a + Math.random() * (p.b - p.a), p.lane, -T.lane, T.lane, F.crossPeriod * quick, phase, true); return; }
     }
     const near = T.radius + F.darterHalfH + F.darterGap;
@@ -262,7 +264,7 @@
   // Black holes: always in a lane the nectar line stays out of, so flying in is a choice.
   function addHole(prev, next) {
     if (prev.x < F.holeFrom * F.near || legsSinceHole < F.holeGapLegs || Math.random() > F.holeChance) return;
-    const free = [0, 1, 2, 3].filter((l) => l !== prev.lane && l !== next.lane);
+    const free = [0, 1, 2].filter((l) => l !== prev.lane && l !== next.lane);
     const lane = free[Math.floor(Math.random() * free.length)];
     for (let tries = 0; tries < 8; tries++) {
       const x = prev.x + (next.x - prev.x) * (0.3 + Math.random() * 0.4);
@@ -581,22 +583,22 @@
     else if (hz > mic.hi) mic.hi = Math.min(hz, mic.hi + grow);
   }
   const fitted = () => mic.has && mic.hi - mic.lo >= 80;
-  // Pitch as 0-1 with a lane edge at each quarter, measured in octaves (VoiceRange.Normalize).
-  // LOW and V-HIGH are open-ended: any note below or above still counts. MID and HIGH are the two a
-  // voice has to hold, so each gets 30% of the range heard (they used to get 21%), is never narrower
-  // than 3 semitones, and never so wide that LOW and V-HIGH fall outside the range that was heard.
+  // Pitch as 0-1 with a lane edge at each third, measured in octaves (VoiceRange.Normalize).
+  // LOW is everything below the middle of the range heard, so any low or comfortable hum reaches it.
+  // MID is the next 30% of the range (never narrower than 3 semitones), and HIGH is everything above.
+  // LOW and HIGH are open-ended: any note below or above still counts.
   const MID_SHARE = 0.30, MID_MIN = 0.25, MID_MOST = 0.36;
   function pitch01(hz) {
     let lo = 140, hi = 495;                                // the HumDial's fixed bands until the range is known
     if (fitted()) { lo = mic.lo; hi = mic.hi; }
     const a = Math.log2(lo), b = Math.log2(hi), span = b - a;
     const mid = Math.min(Math.max(span * MID_SHARE, MID_MIN), span * MID_MOST);
-    return clamp01(0.5 + (Math.log2(Math.max(hz, 1)) - (a + b) / 2) / (4 * mid));
+    return clamp01(1 / 3 + (Math.log2(Math.max(hz, 1)) - (a + b) / 2) / (3 * mid));
   }
   function quantize(p) {                                   // LaneQuantizer.Step with 4% sticky edges
     for (let guard = 0; guard < 4; guard++) {
-      if (mic.qLane < 3 && p > (mic.qLane + 1) / 4 + 0.04) mic.qLane++;
-      else if (mic.qLane > 0 && p < mic.qLane / 4 - 0.04) mic.qLane--;
+      if (mic.qLane < NL - 1 && p > (mic.qLane + 1) / NL + 0.04) mic.qLane++;
+      else if (mic.qLane > 0 && p < mic.qLane / NL - 0.04) mic.qLane--;
       else break;
     }
     return mic.qLane;
@@ -737,7 +739,7 @@
     s.rest = 1;                                                        // a fresh start: she is rested and can take off on the first hum
   }
 
-  // The warm-up: before she flies, one hum from low to high fits the four lanes to this voice.
+  // The warm-up: before she flies, one hum from low to high fits the three lanes to this voice.
   // Same rule as the game: it may end once it has heard 80 Hz of range and the player has gone quiet.
   // The bar asks for more than that, a whole octave, because a short slide makes narrow lanes.
   function warmUp() {
@@ -920,7 +922,7 @@
   function laneFromPointer(e) {
     const r = stage.getBoundingClientRect();
     const y = (r.bottom - e.clientY) / ppm;
-    s.lane = Math.max(0, Math.min(3, Math.floor((y - T.floor) / T.lane)));
+    s.lane = Math.max(0, Math.min(NL - 1, Math.floor((y - T.floor) / T.lane)));
   }
   stage.addEventListener("pointerdown", (e) => {
     if (!playing || mic.on) return;                                    // with a working mic, touch is not a stand-in
@@ -934,9 +936,9 @@
   stage.addEventListener("keydown", (e) => {
     if (!playing) return;
     if (e.code === "Space") { inp.key = true; e.preventDefault(); }
-    else if (e.code === "ArrowUp") { s.lane = Math.min(3, s.lane + 1); e.preventDefault(); }
+    else if (e.code === "ArrowUp") { s.lane = Math.min(NL - 1, s.lane + 1); e.preventDefault(); }
     else if (e.code === "ArrowDown") { s.lane = Math.max(0, s.lane - 1); e.preventDefault(); }
-    else if (e.key >= "1" && e.key <= "4") s.lane = +e.key - 1;
+    else if (e.key >= "1" && e.key <= "3") s.lane = +e.key - 1;
     else if (e.key === "Escape") pause();
   });
   stage.addEventListener("keyup", (e) => { if (e.code === "Space") { inp.key = false; e.preventDefault(); } });
